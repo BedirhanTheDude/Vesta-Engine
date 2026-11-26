@@ -69,6 +69,8 @@ https://github.com/user-attachments/assets/493d158f-249c-4294-96b2-53559785c025
 
 Scripts are plain C++ headers inside the project folder. Fields declared with `SERIALIZE` show up in the Inspector and are saved with the scene.
 
+This example script rotates and gives a "floating in space" animation to the entity it is attached to:
+
 ```cpp
 #pragma once
 #include <scripting/Script.h>
@@ -100,6 +102,8 @@ then swaps it in while the editor (and possibly the scene) keeps running. Serial
 is saved before the swap and restored afterwards, so a running scene picks up code changes without losing its values.
 Development is almost uninterrupted however, because compiling scripts doesn't restart the scene your `onStart` functions won't run,
 that can cause problems depending on your scene structure and script logic.
+
+This video demonstrates uncommenting the logic of the car and recompiling while the scene is running:
 
 <!-- script compiling video -->
 
