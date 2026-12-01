@@ -49,6 +49,9 @@
 - Built-in primitives (box, sphere, plane)
 
 <!-- lighting video -->
+https://github.com/user-attachments/assets/493d158f-249c-4294-96b2-53559785c025
+
+
 
 ### Physics (NVIDIA PhysX 5)
 - Static, dynamic and kinematic rigid bodies
@@ -65,6 +68,8 @@
 ## Scripting
 
 Scripts are plain C++ headers inside the project folder. Fields declared with `SERIALIZE` show up in the Inspector and are saved with the scene.
+
+This example script rotates and gives a "floating in space" animation to the entity it is attached to:
 
 ```cpp
 #pragma once
@@ -98,7 +103,14 @@ is saved before the swap and restored afterwards, so a running scene picks up co
 Development is almost uninterrupted however, because compiling scripts doesn't restart the scene your `onStart` functions won't run,
 that can cause problems depending on your scene structure and script logic.
 
+This video demonstrates uncommenting the logic of the car and recompiling while the scene is running:
+
 <!-- script compiling video -->
+
+
+https://github.com/user-attachments/assets/eff945e9-9f06-4108-85bf-0749eba2f860
+
+
 
 Lifecycle hooks: `onAttach`, `onStart`, `onUpdate`, `onLateUpdate`, `onDetach`.
 
@@ -203,7 +215,7 @@ cmake --preset x64-release
 cmake --build out/build/x64-release
 ```
 
-Or open the folder in Visual Studio and pick the `x64 Debug` / `x64 Release` preset.
+Or open the folder in Visual Studio and pick the `x64 Debug` / `x64 Release` preset. You can also use any other IDE that has a CMake extension.
 
 The build copies everything the editor needs next to `VestaRuntime.exe`: the script compiler, the engine headers and the import library.
 
@@ -237,8 +249,23 @@ The build copies everything the editor needs next to `VestaRuntime.exe`: the scr
 | `Flock`, `Contagion` | Many interacting entities |
 | `Director` | Orchestrating the other demos |
 
-[![Video of Demo Scene Running](docs/media/thumbnail.png)](https://www.youtube.com/watch?v=m5kBnAPgg8o)
+### Controls
+
+| Key | Action |
+|---|---|
+| C | Switch between the cinematic orbit (the starting mode) and free flight |
+| Right mouse + WASD, Q/E, Shift | Fly the camera |
+| F / Left mouse | Fire a cannonball |
+| X | Fire an explosive charge |
+| I | Infect a random body |
+| R | Rebuild the tower |
+| G | Toggle the cube rain |
+| L | Fire a firework salvo |
+| N | Pause the sun |
+| [ / ] | Slow down / speed up the day |
+
 **[Video of Demo Scene Running](https://www.youtube.com/watch?v=m5kBnAPgg8o)**
+[![Video of Demo Scene Running](docs/media/thumbnail.png)](https://www.youtube.com/watch?v=m5kBnAPgg8o)
 
 ---
 
