@@ -70,12 +70,12 @@ namespace ECS {
 		// for iterator
 		BehaviourComponent* getBehaviour(uint32_t index);
 
-		inline void* ScriptPool::getQueueSlot(size_t index) {
+		inline void* getQueueSlot(size_t index) {
 			return static_cast<std::byte*>(m_QueueBlocks[index / QUEUE_BLOCK_SLOTS])
 				+ (index % QUEUE_BLOCK_SLOTS) * m_Stride;
 		}
 
-		inline void* ScriptPool::getAddress(void* buf, size_t index) {
+		inline void* getAddress(void* buf, size_t index) {
 			return static_cast<std::byte*>(buf) + index * m_Stride;
 		}
 
