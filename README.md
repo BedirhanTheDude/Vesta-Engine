@@ -285,7 +285,7 @@ it ready for an actual game. Unfortunately the engine currently only supports Wi
 | [Dear ImGui](https://github.com/ocornut/imgui) | Editor UI |
 | [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) | Transform gizmos |
 | [NVIDIA PhysX 5](https://github.com/NVIDIA-Omniverse/PhysX) | Physics |
-| [tinyobjloader](https://github.com/tinyobjloader/tinyobjloader) | OBJ loading |
+| [Assimp](https://github.com/assimp/assimp) | Model loading |
 | [stb](https://github.com/nothings/stb) | Image loading |
 | [lunasvg](https://github.com/sammycage/lunasvg) | SVG icons in the editor |
 | [LLVM clang-cl / lld](https://llvm.org/) | Bundled script compiler |

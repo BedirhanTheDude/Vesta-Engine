@@ -46,6 +46,7 @@ set(RENDERER_SRC
     src/renderer/Material.cpp
     src/renderer/Mesh.cpp
     src/renderer/ObjLoader.cpp
+    src/renderer/ModelLoader.cpp
     src/renderer/PrimitiveFactory.cpp
     src/renderer/Renderer.cpp
     src/renderer/ShaderProgram.cpp
@@ -126,6 +127,7 @@ target_link_libraries(Vesta PUBLIC
     ${PHYSX_LIB_DIR}/PhysXExtensions_static_64.lib
     ${PHYSX_LIB_DIR}/PhysXCooking_64.lib
     ${PHYSX_LIB_DIR}/PhysXPvdSDK_static_64.lib
+    PRIVATE assimp::assimp
 )
 
 target_compile_definitions(Vesta

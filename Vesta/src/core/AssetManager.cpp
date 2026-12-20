@@ -14,7 +14,7 @@
 #include <renderer/Texture.h>
 
 #include <renderer/LoadedModel.h>
-#include <renderer/ObjLoader.h>
+#include <renderer/ModelLoader.h>
 
 std::unordered_map<std::string, std::shared_ptr<Mesh>> AssetManager::m_Meshes;
 std::unordered_map<std::string, LoadedModel> AssetManager::m_Models;
@@ -34,7 +34,7 @@ bool AssetManager::loadMesh(const std::string& name) {
     else if (name == "quad")
         mesh = PrimitiveFactory::createQuad();
     else
-        mesh = ObjLoader::load(name);
+        mesh = ModelLoader::loadMesh(name);
 
     if (mesh) {
         mesh->setName(name);
@@ -111,7 +111,7 @@ bool AssetManager::loadModel(const std::string& name) {
     auto it = m_Models.find(name);
     if (it != m_Models.end()) return true;
 
-    LoadedModel model = ObjLoader::loadModel(name);
+    LoadedModel model = ModelLoader::loadModel(name);
 
     if (model.mesh) {
         model.mesh->setName(name);

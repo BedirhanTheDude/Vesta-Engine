@@ -55,7 +55,7 @@ namespace ECS {
 		void remove(EntityHandle entity) override {
 			if (!has(entity)) return;
 
-			uint32_t denseIndex = m_Sparse[entity];
+			uint32_t denseIndex = m_Sparse[entity.entityId];
 
 			uint32_t last = static_cast<uint32_t>(m_Components.size() - 1);
 

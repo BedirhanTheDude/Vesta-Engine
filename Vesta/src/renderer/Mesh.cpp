@@ -1,12 +1,14 @@
 #include <renderer/Mesh.h>
 
+#include <utility>
+
 #include <renderer/Vertex.h>
 
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 
-Mesh::Mesh(const std::vector<Vertex>& vertices, const std::vector<unsigned int>& indices)
-    : m_Vertices(vertices), m_Indices(indices)
+Mesh::Mesh(const std::vector<Vertex> vertices, const std::vector<unsigned int> indices)
+    : m_Vertices(std::move(vertices)), m_Indices(std::move(indices))
     {
     m_Name = "";
     setupMesh();

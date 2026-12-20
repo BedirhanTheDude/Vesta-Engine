@@ -14,6 +14,9 @@ set(BUILD_SHARED_LIBS ON)
 add_subdirectory(external/glfw)
 set(BUILD_SHARED_LIBS OFF)
 
+set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "Disable Assimp's debug postfix injection" FORCE)
+set(CMAKE_DEBUG_POSTFIX "" CACHE STRING "Debug library filename postfix" FORCE)
+add_subdirectory(external/assimp)
 add_subdirectory(external/lunasvg)
 
 find_package(OpenGL REQUIRED)

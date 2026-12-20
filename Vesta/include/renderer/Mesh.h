@@ -17,7 +17,7 @@ enum class MeshPrimitive { None, Box, Sphere, Plane };
 
 class Mesh {
 public:
-    Mesh(const std::vector<Vertex>& vertices, const std::vector<unsigned int>& indices);
+    Mesh(const std::vector<Vertex> vertices, const std::vector<unsigned int> indices);
     ~Mesh();
 
 	void draw() const;
