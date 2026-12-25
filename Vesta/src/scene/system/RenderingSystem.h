@@ -18,21 +18,15 @@ namespace RenderingSystem {
 	struct PointLightData {
 		glm::vec3 position = glm::vec3(0.0f); // world
 		glm::vec3 color = glm::vec3(1.0f);
-		float ambientIntensity = 0.1f;
-		float diffuseIntensity = 1.0f;
-		float specularIntensity = 0.8f;
-		float constant = 1.0f;
-		float linear = 0.09f;
-		float quadratic = 0.032f;
+		float intensity = 1.0f;
+		float range = 10.0f;
 	};
 
 	struct DirectionalLightData {
 		glm::vec3 direction = glm::vec3(0.707f, 0.707f, 0.0f);
 		glm::vec3 color = glm::vec3(1.0f);
-		float ambientStrength = 0.2f;
-		float diffuseStrength = 1.0f;
-		float specularStrength = 0.5f;
-
+		float intensity = 1.0f;
+		bool castShadows = true;
 		bool hasDirLight = false;
 	};	
 
@@ -78,10 +72,15 @@ namespace RenderingSystem {
 		}
 	};
 
+	struct CameraData {
+		glm::mat4 view = glm::mat4(1.0f);
+		glm::mat4 proj = glm::mat4(1.0f);
+		float exposureEV = 0.0f;
+	};
+
 	const SceneRenderView* getSceneRenderView(const Scene& scene);
-	
-	glm::mat4 getActiveCameraView(const Scene& scene);
-	glm::mat4 getActiveCameraProj(const Scene& scene);
+
+	bool getActiveCameraData(const Scene& scene, CameraData& data);
 
 	glm::vec3 getLightDirection(const Transform& transform);
 

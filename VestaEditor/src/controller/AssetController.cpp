@@ -72,7 +72,7 @@ bool AssetController::setModel(unsigned int entityID, const std::string& modelNa
 	return true;
 }
 
-bool AssetController::setTexture(unsigned int entityID, unsigned int groupIdx, unsigned int payloadIdx, const std::string& textureName) {
+bool AssetController::setTexture(unsigned int entityID, unsigned int payloadIdx, const std::string& textureName, void* ptr) {
 	Entity entity = Application::getCurrentScene()->findEntity(entityID);
 	if (!entity.isAlive())
 		return false;
@@ -80,18 +80,15 @@ bool AssetController::setTexture(unsigned int entityID, unsigned int groupIdx, u
 	auto mc = entity.getComponent<MaterialComponent>();
 	if (!mc) return false;
 
-	std::shared_ptr<Texture> tex = AssetManager::getTexture(textureName);
+	std::shared_ptr<Texture>* texFieldPtr = static_cast<std::shared_ptr<Texture>*>(ptr);
+	if (!texFieldPtr)
+		return false;
 
+	std::shared_ptr<Texture> tex = AssetManager::getTexture(textureName);
 	if (!tex)
 		return false;
 
-	Material* mat =mc->getMaterial(groupIdx);
-	
-	if (!mat)
-		return false;
-
-	// payload index is essentially always 0, because there is only one diffuse texture per material
-	mat->diffuseTexture = tex;
+	*texFieldPtr = tex;
 	return true;
 }
 

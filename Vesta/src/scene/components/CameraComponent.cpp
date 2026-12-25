@@ -59,6 +59,15 @@ void CameraComponent::setFarPlane(float farPlane) {
     if (Camera* camera = resolveComponent<Camera>(entity)) camera->farPlane = farPlane;
 }
 
+float CameraComponent::getExposureEV() const {
+    Camera* camera = resolveComponent<Camera>(entity);
+    return camera ? camera->exposureEV : 0.0f;
+}
+
+void CameraComponent::setExposureEV(float exposureEV) {
+    if (Camera* camera = resolveComponent<Camera>(entity)) camera->exposureEV = exposureEV;
+}
+
 glm::mat4 CameraComponent::getViewMatrix() const {
     Transform* transform = resolveComponent<Transform>(entity);
     if (!transform) return glm::mat4(1.0f);

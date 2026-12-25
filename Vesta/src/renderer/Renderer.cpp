@@ -16,27 +16,28 @@
 #include <renderer/ShaderProgram.h>
 #include <renderer/Mesh.h>
 #include <renderer/Material.h>
+#include <renderer/Frustum.h>
 
 #include <glad/glad.h>
 
 #include <cstdint>
+#include <iostream>
 
 
 // DO NOT change order of this struct pls, memory alignment may break
-struct PointLightGPU {
-    glm::vec3 position;  float ambientIntensity;
-    glm::vec3 color;     float diffuseIntensity;
-    float specularIntensity;
-    float constant;
-    float linear;
-    float quadratic;
+struct alignas(16) PointLightGPU {
+	glm::vec3 position;
+	float range;
+
+	glm::vec3 color;
+	float intensity;
 };
-static_assert(sizeof(PointLightGPU) == 48, "PointLightGPU must match the std430 PointLight layout");
+static_assert(sizeof(PointLightGPU) == 32, "PointLightGPU must match the std430 PointLight layout");
 static_assert(offsetof(PointLightGPU, color) == 16, "vec3 members must start on 16-byte boundaries");
 
 static bool hasAnyTransparent(const MaterialData& materials) {
 	for (const auto& material : materials.materials) {
-		if (material && material->transparent) return true;
+		if (material && material->alphaMode == Material::AlphaMode::Blend) return true;
 	}
 	return false;
 }
@@ -50,6 +51,7 @@ static Material* getMaterial(const MaterialData& materials, int index) {
 struct FrameData {
 	glm::mat4 view;
 	glm::mat4 proj;
+	glm::mat4 viewProjection;
 	glm::vec3 cameraPosition;
 
 	const RenderingSystem::DirectionalLightData* dirLightData;
@@ -71,7 +73,17 @@ struct TransparentDraw {
 	const MaterialData* materials;
 };
 
-static const int SHADOW_TEXTURE_UNIT = 4;
+/* Texture Slot Layout
+* 
+* 0: Base Color Map
+* 1: Metallic-Roughness Map
+* 2: Normal Map
+* 3: Occlusion Map
+* 4: Emissive Map
+* 5: Shadow Map
+*/
+
+static const int SHADOW_TEXTURE_UNIT = 5;
 
 static void applyFrameUniforms(const ShaderProgram& shader, const FrameData& frame) {
 	shader.setMat4("uView", frame.view);
@@ -87,9 +99,8 @@ static void applyFrameUniforms(const ShaderProgram& shader, const FrameData& fra
 		shader.setBool("uHasDirectionalLight", true);
 		shader.setVec3("uDirectionalLight.direction", frame.dirLightData->direction);
 		shader.setVec3("uDirectionalLight.color", frame.dirLightData->color);
-		shader.setFloat("uDirectionalLight.ambientIntensity", frame.dirLightData->ambientStrength);
-		shader.setFloat("uDirectionalLight.diffuseIntensity", frame.dirLightData->diffuseStrength);
-		shader.setFloat("uDirectionalLight.specularIntensity", frame.dirLightData->specularStrength);
+		shader.setFloat("uDirectionalLight.intensity", frame.dirLightData->intensity);
+		shader.setBool("uDirectionalLight.castShadows", frame.dirLightData->castShadows);
 	}
 	else {
 		shader.setBool("uHasDirectionalLight", false);
@@ -102,12 +113,17 @@ Renderer::Renderer() {
 	initShadowMap();
 
 	depthShader = std::make_unique<ShaderProgram>("depth", ShaderProgram::getEngineShaderDirectory() / "depth");
+	tonemapShader = std::make_unique<ShaderProgram>("tonemap", ShaderProgram::getEngineShaderDirectory() / "tonemap");
+	bloomShader = std::make_unique<ShaderProgram>("bloom", ShaderProgram::getEngineShaderDirectory() / "bloom");
+
+	glGenVertexArrays(1, &fullscreenVAO);
 }
 
 Renderer::~Renderer() {
 	if (shadowFBO) glDeleteFramebuffers(1, &shadowFBO);
 	if (shadowDepthTexture) glDeleteTextures(1, &shadowDepthTexture);
 	if (lightSSBO) glDeleteBuffers(1, &lightSSBO);
+	if (fullscreenVAO) glDeleteVertexArrays(1, &fullscreenVAO);
 }
 
 void Renderer::initShadowMap() {
@@ -136,22 +152,26 @@ void Renderer::initShadowMap() {
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void Renderer::render(const Scene& scene) {
+void Renderer::render(const Scene& scene, RenderTarget& renderTarget) {
 	const RenderingSystem::SceneRenderView* renderView = RenderingSystem::getSceneRenderView(scene);
-	glm::mat4 view = RenderingSystem::getActiveCameraView(scene);
-	glm::mat4 proj = RenderingSystem::getActiveCameraProj(scene);
 	
-	render(renderView, view, proj);
+	RenderingSystem::CameraData cameraData;
+	bool gotData = RenderingSystem::getActiveCameraData(scene, cameraData);
+
+	if (gotData) {
+		render(*renderView, renderTarget, cameraData);
+	}
 }
 
-void Renderer::render(const Scene& scene, const glm::mat4& view, const glm::mat4& proj) {
+void Renderer::render(const Scene& scene, RenderTarget& renderTarget, const glm::mat4& view, const glm::mat4& proj, float exposureEV) {
 	const RenderingSystem::SceneRenderView* renderView = RenderingSystem::getSceneRenderView(scene);
-	render(renderView, view, proj);
+	render(*renderView, renderTarget, RenderingSystem::CameraData{ view, proj, exposureEV });
 }
 
-void Renderer::render(const RenderingSystem::SceneRenderView* renderView,
-	const glm::mat4& view, const glm::mat4& proj) {
-	if (!renderView->isRenderable) return;
+void Renderer::render(const RenderingSystem::SceneRenderView& renderView, RenderTarget& renderTarget, const RenderingSystem::CameraData& cameraData) {
+	if (!renderView.isRenderable) return;
+
+	renderTarget.output.Bind();
 
 	GLint viewport[4];
 	glGetIntegerv(GL_VIEWPORT, viewport);
@@ -159,7 +179,7 @@ void Renderer::render(const RenderingSystem::SceneRenderView* renderView,
 	GLint previousFBO;
 	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFBO);
 
-	glm::mat4 inverseView = glm::inverse(view);
+	glm::mat4 inverseView = glm::inverse(cameraData.view);
 	glm::vec3 camPos = glm::vec3(inverseView[3]);
 	glm::vec3 camForward = -glm::normalize(glm::vec3(inverseView[2]));
 
@@ -167,28 +187,25 @@ void Renderer::render(const RenderingSystem::SceneRenderView* renderView,
 	std::vector<PointLightGPU>& pointLights = pointLightScratch;
 	pointLights.clear();
 
-	for (auto item : renderView->pointLightData) {
+	for (auto item : renderView.pointLightData) {
 		PointLightGPU pointLight;
 		pointLight.position = item.position;
-		pointLight.ambientIntensity = item.ambientIntensity;
+		pointLight.range = item.range;
+
 		pointLight.color = item.color;
-		pointLight.diffuseIntensity = item.diffuseIntensity;
-		pointLight.specularIntensity = item.specularIntensity;
-		pointLight.constant = item.constant;
-		pointLight.linear = item.linear;
-		pointLight.quadratic = item.quadratic;
+		pointLight.intensity = item.intensity;
 
 		pointLights.push_back(pointLight);
 	}
 
-	const RenderingSystem::DirectionalLightData& dirLightData = renderView->dirLightData;
+	const RenderingSystem::DirectionalLightData& dirLightData = renderView.dirLightData;
 
 	ShadowParams shadow{ glm::mat4(1.0f), 1.0f, 1.0f };
 
 	if (dirLightData.hasDirLight) {
-		const auto frustum = renderView->shadowData.frustum;
+		const auto frustum = renderView.shadowData.frustum;
 
-		shadow.lightSpaceMatrix = std::move(renderView->shadowData.lightSpaceMatrix);
+		shadow.lightSpaceMatrix = std::move(renderView.shadowData.lightSpaceMatrix);
 		shadow.texelWorldSize = frustum.size / static_cast<float>(SHADOW_WIDTH);
 		shadow.depthRange = frustum.farPlane - frustum.nearPlane;
 
@@ -200,14 +217,14 @@ void Renderer::render(const RenderingSystem::SceneRenderView* renderView,
 		depthShader->use();
 		depthShader->setMat4("uLightSpaceMatrix", shadow.lightSpaceMatrix);
 
-		for (const RenderingSystem::Renderable& renderable : renderView->renderables) {
-			drawEntityDepth(renderable.model, renderable.mesh);
+		for (const RenderingSystem::Renderable& renderable : renderView.renderables) {
+			drawEntityDepth(renderable.model, renderable.mesh, shadow.lightSpaceMatrix);
 		}
 
 		glBindFramebuffer(GL_FRAMEBUFFER, previousFBO);
 	}
 
-	glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+	renderTarget.hdr.Bind();
 	glEnable(GL_DEPTH_TEST);
 	glClearColor(clearColor.r, clearColor.g, clearColor.b, clearColor.a);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -219,10 +236,11 @@ void Renderer::render(const RenderingSystem::SceneRenderView* renderView,
 
 	FrameData frame;
 	frame.epoch = ++frameEpoch;
-	frame.view = view;
-	frame.proj = proj;
+	frame.view = cameraData.view;
+	frame.proj = cameraData.proj;
+	frame.viewProjection = cameraData.proj * cameraData.view;
 	frame.cameraPosition = camPos;
-	frame.dirLightData = &renderView->dirLightData;
+	frame.dirLightData = &renderView.dirLightData;
 	frame.pointLightCount = static_cast<int>(pointLights.size());
 	frame.shadow = shadow;
 
@@ -233,7 +251,7 @@ void Renderer::render(const RenderingSystem::SceneRenderView* renderView,
 	glBindTexture(GL_TEXTURE_2D, shadowDepthTexture);
 	glActiveTexture(GL_TEXTURE0);
 
-	for (const RenderingSystem::Renderable& renderable : renderView->renderables) {
+	for (const RenderingSystem::Renderable& renderable : renderView.renderables) {
 
 		drawEntity(renderable.model, renderable.mesh, renderable.material, frame, false);
 
@@ -257,6 +275,72 @@ void Renderer::render(const RenderingSystem::SceneRenderView* renderView,
 
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
+	glDisable(GL_DEPTH_TEST);
+
+	renderBloom(renderTarget);
+
+	glBindFramebuffer(GL_FRAMEBUFFER, previousFBO);
+	glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+
+	tonemapShader->use();
+	tonemapShader->setFloat("uBloomStrength", 0.04f);
+	tonemapShader->setFloat("uExposureEV", cameraData.exposureEV);
+	tonemapShader->setInt("uToneMapOperator", 1);
+
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, renderTarget.hdr.GetColorAttachment());
+
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, renderTarget.bloom[0].GetColorAttachment());
+
+	glActiveTexture(GL_TEXTURE0);
+
+	glBindVertexArray(fullscreenVAO);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	glBindVertexArray(0);
+
+	glEnable(GL_DEPTH_TEST);
+}
+
+void Renderer::renderBloom(RenderTarget& target) {
+	constexpr int iterations = 6;
+
+	bloomShader->use();
+
+	glActiveTexture(GL_TEXTURE0);
+	glBindVertexArray(fullscreenVAO);
+
+	// extract bright pixels
+	target.bloom[0].Bind();
+
+	bloomShader->setBool("uExtract", true);
+	bloomShader->setFloat("uThreshold", 0.75f);
+
+	glBindTexture(GL_TEXTURE_2D, target.hdr.GetColorAttachment());
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+
+	// blur
+	bloomShader->setBool("uExtract", false);
+
+	for (int i = 0; i < iterations; ++i) {
+		// horizontal
+		target.bloom[1].Bind();
+
+		bloomShader->setBool("uHorizontal", true);
+
+		glBindTexture(GL_TEXTURE_2D, target.bloom[0].GetColorAttachment());
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+
+		// vertical
+		target.bloom[0].Bind();
+
+		bloomShader->setBool("uHorizontal", false);
+
+		glBindTexture(GL_TEXTURE_2D, target.bloom[1].GetColorAttachment());
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+	}
+	// final result is in target.bloom[0]
+	glBindVertexArray(0);
 }
 
 void Renderer::uploadPointLights(const std::vector<PointLightGPU>& pointLights) const {
@@ -308,28 +392,54 @@ void Renderer::drawEntity(const glm::mat4& model,
 		shader.setMat4("uModel", model);
 	};
 
+	// frustum is initialized in local space (hence the "* model")
+	const Frustum frustum(frame.viewProjection * model);
+	
+	// cull if outside
+	const Frustum::Intersection visibility = frustum.test(mesh.mesh->getBounds());
+	if (visibility == Frustum::Intersection::Outside) {
+		return;
+	}
+
+	// we further test individual submeshes if the AABB is not fully inside
+	const bool testSubMeshes = visibility == Frustum::Intersection::Intersecting;
 	const auto& submeshes = mesh.mesh->getSubMeshes();
 
 	if (submeshes.empty()) {
 		Material* mat = getMaterial(materials, 0);
 		if (!mat || !mat->shader) return;
-		if (mat->transparent != transparentOnly) return; // skip wrong pass
+		if (transparentOnly != (mat->alphaMode == Material::AlphaMode::Blend)) return; // skip wrong pass
 		drawWithMaterial(*mat);
 		mesh.mesh->draw();
 	}
 	else {
 		for (int i = 0; i < static_cast<int>(submeshes.size()); i++) {
+			if (testSubMeshes && frustum.test(mesh.mesh->getSubmeshBounds(i)) == Frustum::Intersection::Outside) {
+				continue;
+			}
+
 			Material* mat = getMaterial(materials, submeshes[i].materialIndex);
 			if (!mat) mat = getMaterial(materials, 0);
+
 			if (!mat || !mat->shader) continue;
-			if (mat->transparent != transparentOnly) continue; // skip wrong pass
+			if (transparentOnly != (mat->alphaMode == Material::AlphaMode::Blend)) continue; // skip wrong pass
+			
 			drawWithMaterial(*mat);
 			mesh.mesh->drawSubMesh(i);
 		}
 	}
 }
 
-void Renderer::drawEntityDepth(const glm::mat4& model, const MeshData& mesh) const {
+void Renderer::drawEntityDepth(const glm::mat4& model, const MeshData& mesh, const glm::mat4& lightSpaceMatrix) const {
+
+	Frustum lightFrustum(lightSpaceMatrix * model);
+	const Frustum::Intersection visibility = lightFrustum.test(mesh.mesh->getBounds());
+
+	if (visibility == Frustum::Intersection::Outside) {
+		return;
+	}
+
+	// we render the entity depth without testing submeshes
 	depthShader->setMat4("uModel", model);
 	mesh.mesh->draw();
 }

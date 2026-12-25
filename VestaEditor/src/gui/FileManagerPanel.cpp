@@ -38,6 +38,8 @@ void FileManagerPanel::initIcons() {
     m_Icons.mapExtension(".cpp", cpp);
     m_Icons.mapExtension(".mtl", material);
     m_Icons.mapExtension(".obj", obj);
+    m_Icons.mapExtension(".gltf", obj);
+    m_Icons.mapExtension(".glb", obj);
     m_Icons.mapExtension(".vestascene", scene);
     m_Icons.mapExtension(".txt", txt);
     m_Icons.setDirectoryIcon(folder);

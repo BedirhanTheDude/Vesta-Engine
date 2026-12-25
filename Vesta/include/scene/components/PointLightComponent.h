@@ -11,29 +11,16 @@ public:
     explicit PointLightComponent(const Entity& entity) : Component(entity) {}
 
     // what addComponent<PointLightComponent>(ambient, diffuse, ...) forwards to
-    void init(float ambient = 0.1f, float diffuse = 1.0f, float specular = 0.8f,
-        float constant = 1.0f, float linear = 0.09f, float quadratic = 0.032f);
+    void init(float intensity = 1.0f, float range = 10.0f);
 
     glm::vec3 getColor() const;
     void setColor(const glm::vec3& color);
 
-    float getAmbientStrength() const;
-    void setAmbientStrength(float ambient);
+    float getIntensity() const;
+    void setIntensity(float intensity);
 
-    float getDiffuseStrength() const;
-    void setDiffuseStrength(float diffuse);
-
-    float getSpecularStrength() const;
-    void setSpecularStrength(float specular);
-
-    float getConstant() const;
-    void setConstant(float constant);
-
-    float getLinear() const;
-    void setLinear(float linear);
-
-    float getQuadratic() const;
-    void setQuadratic(float quadratic);
+    float getRange() const;
+    void setRange(float range);
 
     void serialize(Archive& arch) const override;
     void deserialize(const Archive& arch) override;

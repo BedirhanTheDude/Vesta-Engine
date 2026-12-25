@@ -20,6 +20,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <type_traits>
 #include <filesystem>
 #include <cstdint>
 #include <vector>
@@ -55,6 +56,234 @@ static void buildDefaultDockLayout(ImGuiID dockspaceID, const ImVec2& size) {
     ImGui::DockBuilderDockWindow("Console", bottom);
 
     ImGui::DockBuilderFinish(dockspaceID);
+}
+
+template <typename T>
+constexpr ImGuiDataType getImGuiDataType() {
+    if constexpr (std::is_same_v<T, int>)    return ImGuiDataType_S32;
+    if constexpr (std::is_same_v<T, float>)  return ImGuiDataType_Float;
+    if constexpr (std::is_same_v<T, double>) return ImGuiDataType_Double;
+}
+
+static void drawPropertySlider(const char* label, const RangeVariant& range, void* valuePtr, bool* changed) {
+    std::visit([&](const auto& r) {
+        using R = std::decay_t<decltype(r)>;
+        if constexpr (!std::is_same_v<R, std::monostate>) {
+            constexpr ImGuiDataType dataType = getImGuiDataType<decltype(r.min)>();
+            *changed = ImGui::SliderScalar(label, dataType, valuePtr, &r.min, &r.max);
+        }
+    }, range);
+}
+
+// collapsing header with a right-aligned "X" remove button
+static bool componentHeader(const char* label, bool* removeFlag, bool* copyFlag, ImGuiTreeNodeFlags extraFlags = 0) {
+    bool open = ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap | extraFlags);
+    
+    if (ImGui::BeginPopupContextItem()) {
+        if (ImGui::MenuItem("Copy Component") && copyFlag) *copyFlag = true;
+        ImGui::EndPopup();
+    }
+    
+    if (removeFlag) {
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 20.0f);
+    
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.8f, 0.2f, 0.2f, 0.6f));
+    
+        std::string removeBtnId = std::string("X##rm") + label;
+        if (ImGui::SmallButton(removeBtnId.c_str())) *removeFlag = true;
+        ImGui::PopStyleColor(2);
+    }
+    
+    return open;
+}
+
+// editable property: writes straight through prop.ptr, then fires the optional callback
+static bool propertyField(const Property& prop) {
+    bool changed = false;
+    const std::string& propName = prop.name;
+
+    ImGui::PushID(prop.ptr);
+    switch (prop.type) {
+    case PropertyType::Float:
+        if (prop.hasRange()) {
+            drawPropertySlider(propName.c_str(), prop.range, prop.ptr, &changed);
+        }
+        else {
+            changed = ImGui::DragFloat(propName.c_str(), static_cast<float*>(prop.ptr), 0.1f);
+        }
+        break;
+    case PropertyType::Double: {
+        if (prop.hasRange()) {
+            drawPropertySlider(propName.c_str(), prop.range, prop.ptr, &changed);
+        }
+        else {
+            float temp = static_cast<float>(*static_cast<double*>(prop.ptr));
+            if (ImGui::DragFloat(propName.c_str(), &temp, 0.1f)) {
+                *static_cast<double*>(prop.ptr) = static_cast<double>(temp);
+                changed = true;
+            }
+        }
+        break;
+    }
+    case PropertyType::Int:
+        if (prop.hasRange()) {
+            drawPropertySlider(propName.c_str(), prop.range, prop.ptr, &changed);
+        }
+        else {
+            changed = ImGui::DragInt(propName.c_str(), static_cast<int*>(prop.ptr));
+        }
+        break;
+    case PropertyType::Bool:
+        changed = ImGui::Checkbox(propName.c_str(), static_cast<bool*>(prop.ptr));
+        break;
+    case PropertyType::Color3:
+        changed = ImGui::ColorEdit3(propName.c_str(), &static_cast<glm::vec3*>(prop.ptr)->x);
+        break;
+    case PropertyType::Color4:
+        changed = ImGui::ColorEdit4(propName.c_str(), &static_cast<glm::vec4*>(prop.ptr)->x);
+        break;
+    case PropertyType::Vec2:
+        changed = ImGui::DragFloat2(propName.c_str(), &static_cast<glm::vec2*>(prop.ptr)->x, 0.1f);
+        break;
+    case PropertyType::Vec3:
+        changed = ImGui::DragFloat3(propName.c_str(), &static_cast<glm::vec3*>(prop.ptr)->x, 0.1f);
+        break;
+    case PropertyType::Vec4:
+        changed = ImGui::DragFloat4(propName.c_str(), &static_cast<glm::vec4*>(prop.ptr)->x, 0.1f);
+        break;
+    case PropertyType::Mat3: {
+        auto* m = static_cast<glm::mat3*>(prop.ptr);
+        ImGui::Text("%s", propName.c_str());
+        std::string id = "##" + propName;
+        changed |= ImGui::DragFloat3((id + "0").c_str(), &(*m)[0][0], 0.1f);
+        changed |= ImGui::DragFloat3((id + "1").c_str(), &(*m)[1][0], 0.1f);
+        changed |= ImGui::DragFloat3((id + "2").c_str(), &(*m)[2][0], 0.1f);
+        break;
+    }
+    case PropertyType::Mat4: {
+        auto* m = static_cast<glm::mat4*>(prop.ptr);
+        ImGui::Text("%s", propName.c_str());
+        std::string id = "##" + propName;
+        changed |= ImGui::DragFloat4((id + "0").c_str(), &(*m)[0][0], 0.1f);
+        changed |= ImGui::DragFloat4((id + "1").c_str(), &(*m)[1][0], 0.1f);
+        changed |= ImGui::DragFloat4((id + "2").c_str(), &(*m)[2][0], 0.1f);
+        changed |= ImGui::DragFloat4((id + "3").c_str(), &(*m)[3][0], 0.1f);
+        break;
+    }
+    case PropertyType::Enum: {
+        if (!prop.enumValues.empty()) {
+            int current = *static_cast<int*>(prop.ptr);
+            if (ImGui::Combo(propName.c_str(), &current,
+                prop.enumValues.data(), static_cast<int>(prop.enumValues.size()))) {
+                *static_cast<int*>(prop.ptr) = current;
+                changed = true;
+            }
+        }
+        break;
+    }
+    case PropertyType::String: {
+        auto* str = static_cast<std::string*>(prop.ptr);
+        changed = ImGui::InputText(propName.c_str(), str->data(), str->capacity() + 1,
+            ImGuiInputTextFlags_CallbackResize, stringResizeCallback, str);
+        break;
+    }
+    default:
+        break;
+    }
+
+    if (changed && prop.callback) prop.callback();
+    ImGui::PopID();
+    return changed;
+}
+
+static bool callbackField(const CallbackProperty& prop) {
+    if (!prop.callback) return false; // no sink, nothing to apply
+    bool changed = false;
+    const std::string& propName = prop.name;
+
+    ImGui::PushID(prop.ptr);
+    switch (prop.type) {
+    case CallbackPropertyType::Float: {
+        float temp = *static_cast<const float*>(prop.ptr);
+        if (ImGui::DragFloat(propName.c_str(), &temp, 0.1f)) { prop.callback(&temp); changed = true; }
+        break;
+    }
+    case CallbackPropertyType::Int: {
+        int temp = *static_cast<const int*>(prop.ptr);
+        if (ImGui::DragInt(propName.c_str(), &temp)) { prop.callback(&temp); changed = true; }
+        break;
+    }
+    case CallbackPropertyType::Bool: {
+        bool temp = *static_cast<const bool*>(prop.ptr);
+        if (ImGui::Checkbox(propName.c_str(), &temp)) { prop.callback(&temp); changed = true; }
+        break;
+    }
+    case CallbackPropertyType::Color: {
+        glm::vec3 temp = *static_cast<const glm::vec3*>(prop.ptr);
+        if (ImGui::ColorEdit3(propName.c_str(), &temp.x)) { prop.callback(&temp); changed = true; }
+        break;
+    }
+    case CallbackPropertyType::Vec2: {
+        glm::vec2 temp = *static_cast<const glm::vec2*>(prop.ptr);
+        if (ImGui::DragFloat2(propName.c_str(), &temp.x, 0.1f)) { prop.callback(&temp); changed = true; }
+        break;
+    }
+    case CallbackPropertyType::Vec3: {
+        glm::vec3 temp = *static_cast<const glm::vec3*>(prop.ptr);
+        if (ImGui::DragFloat3(propName.c_str(), &temp.x, 0.1f)) { prop.callback(&temp); changed = true; }
+        break;
+    }
+    case CallbackPropertyType::Vec4: {
+        glm::vec4 temp = *static_cast<const glm::vec4*>(prop.ptr);
+        if (ImGui::DragFloat4(propName.c_str(), &temp.x, 0.1f)) { prop.callback(&temp); changed = true; }
+        break;
+    }
+    case CallbackPropertyType::Enum: {
+        if (!prop.enumValues.empty()) {
+            int temp = *static_cast<const int*>(prop.ptr);
+            if (ImGui::Combo(propName.c_str(), &temp,
+                prop.enumValues.data(), static_cast<int>(prop.enumValues.size()))) {
+                prop.callback(&temp); changed = true;
+            }
+        }
+        break;
+    }
+    default:
+        break;
+    }
+
+    ImGui::PopID();
+    return changed;
+}
+
+// drag-drop resource slot
+static void payloadField(unsigned int entityID, unsigned int groupIdx, unsigned int payloadIdx, const Payload& payload) {
+    std::string valueName = AssetController::getResourceName(payload);
+    if (valueName.empty()) valueName = "None";
+
+    ImGui::Text("%s: %s", payload.filename.c_str(), valueName.c_str());
+    ImGui::SameLine();
+    ImGui::TextDisabled(" (drop file here)");
+
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* pl =
+            ImGui::AcceptDragDropPayload(FileManagerPanel::payload)) {
+            std::string path(static_cast<const char*>(pl->Data), pl->DataSize - 1);
+            std::string assetName;
+            if (AssetController::getAssetName(std::filesystem::u8path(path), assetName)) {
+                switch (payload.type) {
+                case PayloadType::Mesh:
+                    AssetController::setModel(entityID, assetName);
+                    break;
+                case PayloadType::Texture:
+                    AssetController::setTexture(entityID, payloadIdx, assetName, payload.ptr);
+                    break;
+                }
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
 }
 
 void EditorLayer::Init(std::function<void()> onExit) {
@@ -297,17 +526,13 @@ void EditorLayer::ShowMenuBar() {
 void EditorLayer::ShowStatsPanel() {
     ImGui::Begin("Stats", &m_ShowStats);
 
-    ImGuiIO& io = ImGui::GetIO();
+    const ImGuiIO& io = ImGui::GetIO();
     ImGui::Text("FPS: %.1f", io.Framerate);
 
     if (io.Framerate > 0.0f)
         ImGui::Text("Frame Time: %.3f ms", 1000.0f / io.Framerate);
     else
         ImGui::Text("Frame Time: N/A");
-
-    ImGui::Separator();
-    ImGui::Text("Renderer: OpenGL");
-    ImGui::Text("Editor Mode: Active");
 
     ImGui::End();
 }
@@ -317,198 +542,6 @@ void EditorLayer::ShowHierarchyPanel() {
 }
 
 void EditorLayer::ShowInspectorPanel() {
-    // collapsing header with a right-aligned "X" remove button
-    static auto componentHeader = [](const char* label, bool* removeFlag, bool* copyFlag,
-        ImGuiTreeNodeFlags extraFlags = 0) -> bool {
-            bool open = ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap | extraFlags);
-
-            if (ImGui::BeginPopupContextItem()) {
-                if (ImGui::MenuItem("Copy Component") && copyFlag) *copyFlag = true;
-                ImGui::EndPopup();
-            }
-
-            if (removeFlag) {
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 20.0f);
-
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.8f, 0.2f, 0.2f, 0.6f));
-
-                std::string removeBtnId = std::string("X##rm") + label;
-                if (ImGui::SmallButton(removeBtnId.c_str())) *removeFlag = true;
-                ImGui::PopStyleColor(2);
-            }
-
-            return open;
-        };
-
-    // editable property: writes straight through prop.ptr, then fires the optional callback
-    static auto propertyField = [](const Property& prop) -> bool {
-        bool changed = false;
-        const std::string& propName = prop.name;
-
-        ImGui::PushID(prop.ptr);
-        switch (prop.type) {
-        case PropertyType::Float:
-            changed = ImGui::DragFloat(propName.c_str(), static_cast<float*>(prop.ptr), 0.1f);
-            break;
-        case PropertyType::Double: {
-            float temp = static_cast<float>(*static_cast<double*>(prop.ptr));
-            if (ImGui::DragFloat(propName.c_str(), &temp, 0.1f)) {
-                *static_cast<double*>(prop.ptr) = static_cast<double>(temp);
-                changed = true;
-            }
-            break;
-        }
-        case PropertyType::Int:
-            changed = ImGui::DragInt(propName.c_str(), static_cast<int*>(prop.ptr));
-            break;
-        case PropertyType::Bool:
-            changed = ImGui::Checkbox(propName.c_str(), static_cast<bool*>(prop.ptr));
-            break;
-        case PropertyType::Color:
-            changed = ImGui::ColorEdit3(propName.c_str(), &static_cast<glm::vec3*>(prop.ptr)->x);
-            break;
-        case PropertyType::Vec2:
-            changed = ImGui::DragFloat2(propName.c_str(), &static_cast<glm::vec2*>(prop.ptr)->x, 0.1f);
-            break;
-        case PropertyType::Vec3:
-            changed = ImGui::DragFloat3(propName.c_str(), &static_cast<glm::vec3*>(prop.ptr)->x, 0.1f);
-            break;
-        case PropertyType::Vec4:
-            changed = ImGui::DragFloat4(propName.c_str(), &static_cast<glm::vec4*>(prop.ptr)->x, 0.1f);
-            break;
-        case PropertyType::Mat3: {
-            auto* m = static_cast<glm::mat3*>(prop.ptr);
-            ImGui::Text("%s", propName.c_str());
-            std::string id = "##" + propName;
-            changed |= ImGui::DragFloat3((id + "0").c_str(), &(*m)[0][0], 0.1f);
-            changed |= ImGui::DragFloat3((id + "1").c_str(), &(*m)[1][0], 0.1f);
-            changed |= ImGui::DragFloat3((id + "2").c_str(), &(*m)[2][0], 0.1f);
-            break;
-        }
-        case PropertyType::Mat4: {
-            auto* m = static_cast<glm::mat4*>(prop.ptr);
-            ImGui::Text("%s", propName.c_str());
-            std::string id = "##" + propName;
-            changed |= ImGui::DragFloat4((id + "0").c_str(), &(*m)[0][0], 0.1f);
-            changed |= ImGui::DragFloat4((id + "1").c_str(), &(*m)[1][0], 0.1f);
-            changed |= ImGui::DragFloat4((id + "2").c_str(), &(*m)[2][0], 0.1f);
-            changed |= ImGui::DragFloat4((id + "3").c_str(), &(*m)[3][0], 0.1f);
-            break;
-        }
-        case PropertyType::Enum: {
-            if (!prop.enumValues.empty()) {
-                int current = *static_cast<int*>(prop.ptr);
-                if (ImGui::Combo(propName.c_str(), &current,
-                    prop.enumValues.data(), static_cast<int>(prop.enumValues.size()))) {
-                    *static_cast<int*>(prop.ptr) = current;
-                    changed = true;
-                }
-            }
-            break;
-        }
-        case PropertyType::String: {
-            auto* str = static_cast<std::string*>(prop.ptr);
-            changed = ImGui::InputText(propName.c_str(), str->data(), str->capacity() + 1,
-                ImGuiInputTextFlags_CallbackResize, stringResizeCallback, str);
-            break;
-        }
-        default:
-            break;
-        }
-        if (changed && prop.callback) prop.callback();
-        ImGui::PopID();
-        return changed;
-        };
-
-    static auto callbackField = [](const CallbackProperty& prop) -> bool {
-        if (!prop.callback) return false; // no sink, nothing to apply
-        bool changed = false;
-        const std::string& propName = prop.name;
-
-        ImGui::PushID(prop.ptr);
-        switch (prop.type) {
-        case CallbackPropertyType::Float: {
-            float temp = *static_cast<const float*>(prop.ptr);
-            if (ImGui::DragFloat(propName.c_str(), &temp, 0.1f)) { prop.callback(&temp); changed = true; }
-            break;
-        }
-        case CallbackPropertyType::Int: {
-            int temp = *static_cast<const int*>(prop.ptr);
-            if (ImGui::DragInt(propName.c_str(), &temp)) { prop.callback(&temp); changed = true; }
-            break;
-        }
-        case CallbackPropertyType::Bool: {
-            bool temp = *static_cast<const bool*>(prop.ptr);
-            if (ImGui::Checkbox(propName.c_str(), &temp)) { prop.callback(&temp); changed = true; }
-            break;
-        }
-        case CallbackPropertyType::Color: {
-            glm::vec3 temp = *static_cast<const glm::vec3*>(prop.ptr);
-            if (ImGui::ColorEdit3(propName.c_str(), &temp.x)) { prop.callback(&temp); changed = true; }
-            break;
-        }
-        case CallbackPropertyType::Vec2: {
-            glm::vec2 temp = *static_cast<const glm::vec2*>(prop.ptr);
-            if (ImGui::DragFloat2(propName.c_str(), &temp.x, 0.1f)) { prop.callback(&temp); changed = true; }
-            break;
-        }
-        case CallbackPropertyType::Vec3: {
-            glm::vec3 temp = *static_cast<const glm::vec3*>(prop.ptr);
-            if (ImGui::DragFloat3(propName.c_str(), &temp.x, 0.1f)) { prop.callback(&temp); changed = true; }
-            break;
-        }
-        case CallbackPropertyType::Vec4: {
-            glm::vec4 temp = *static_cast<const glm::vec4*>(prop.ptr);
-            if (ImGui::DragFloat4(propName.c_str(), &temp.x, 0.1f)) { prop.callback(&temp); changed = true; }
-            break;
-        }
-        case CallbackPropertyType::Enum: {
-            if (!prop.enumValues.empty()) {
-                int temp = *static_cast<const int*>(prop.ptr);
-                if (ImGui::Combo(propName.c_str(), &temp,
-                    prop.enumValues.data(), static_cast<int>(prop.enumValues.size()))) {
-                    prop.callback(&temp); changed = true;
-                }
-            }
-            break;
-        }
-        default:
-            break;
-        }
-        ImGui::PopID();
-        return changed;
-        };
-
-    // drag-drop resource slot
-    static auto payloadField = [](unsigned int entityID, unsigned int groupIdx, unsigned int payloadIdx, const Payload& payload) {
-        std::string valueName = AssetController::getResourceName(payload);
-        if (valueName.empty()) valueName = "None";
-
-        ImGui::Text("%s: %s", payload.filename.c_str(), valueName.c_str());
-        ImGui::SameLine();
-        ImGui::TextDisabled(" (drop file here)");
-
-        if (ImGui::BeginDragDropTarget()) {
-            if (const ImGuiPayload* pl =
-                ImGui::AcceptDragDropPayload(FileManagerPanel::payload)) {
-                std::string path(static_cast<const char*>(pl->Data), pl->DataSize - 1);
-                std::string assetName;
-                if (AssetController::getAssetName(std::filesystem::u8path(path), assetName)) {
-                    switch (payload.type) {
-                    case PayloadType::Mesh:
-                        AssetController::setModel(entityID, assetName);
-                        break;
-                    case PayloadType::Texture:
-                        AssetController::setTexture(entityID, groupIdx, payloadIdx, assetName);
-                        break;
-                    }
-                }
-            }
-            ImGui::EndDragDropTarget();
-        }
-        };
-
     ImGui::Begin("Inspector", &m_ShowInspector);
 
     inspectorFocused = ImGui::IsWindowFocused();
@@ -677,7 +710,12 @@ void EditorLayer::ShowScenePanel() {
     static ImGuizmo::OPERATION op = ImGuizmo::TRANSLATE;
     static bool gizmoLocal = true;
 
-    ImGui::Begin("Scene", &m_ShowScene);
+    m_SceneVisible = ImGui::Begin("Scene", &m_ShowScene);
+
+    if (!m_SceneVisible) {
+        ImGui::End();
+        return;
+    }
 
     if (ImGui::Button("Translate")) op = ImGuizmo::TRANSLATE;
     ImGui::SameLine();
@@ -747,7 +785,13 @@ void EditorLayer::ShowScenePanel() {
 }
 
 void EditorLayer::ShowGamePanel() {
-    ImGui::Begin("Game", &m_ShowGame);
+    m_GameVisible = ImGui::Begin("Game", &m_ShowGame);
+
+    if (!m_GameVisible) {
+        ImGui::End();
+        return;
+    }
+
     m_GameViewSize = ImGui::GetContentRegionAvail();
     if (gameViewTexture && m_GameViewSize.x > 0 && m_GameViewSize.y > 0) {
         ImGui::Image((ImTextureID)(intptr_t)gameViewTexture, m_GameViewSize,

@@ -9,9 +9,10 @@ ViewportFramebuffer::~ViewportFramebuffer() {
     if (m_FBO) glDeleteFramebuffers(1, &m_FBO);
 }
 
-void ViewportFramebuffer::Init(unsigned int width, unsigned int height) {
+void ViewportFramebuffer::Init(unsigned int width, unsigned int height, bool hdr) {
     m_Width = width;
     m_Height = height;
+    m_HDR = hdr;
     Invalidate();
 }
 
@@ -55,12 +56,12 @@ void ViewportFramebuffer::Invalidate() {
     glTexImage2D(
         GL_TEXTURE_2D,
         0,
-        GL_RGB,
+        m_HDR ? GL_RGBA16F : GL_RGBA8,
         m_Width,
         m_Height,
         0,
-        GL_RGB,
-        GL_UNSIGNED_BYTE,
+        GL_RGBA,
+        m_HDR ? GL_FLOAT : GL_UNSIGNED_BYTE,
         nullptr
     );
 

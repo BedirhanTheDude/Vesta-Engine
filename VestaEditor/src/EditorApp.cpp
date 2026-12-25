@@ -16,6 +16,8 @@
 
 #include <renderer/Renderer.h>
 
+#include <iostream>
+
 void EditorApp::onAttach() {
 	m_ImGuiLayer.Init(Application::getWindow());
 
@@ -25,8 +27,10 @@ void EditorApp::onAttach() {
 	// real sizes come from the panels on the first frame
 	ImVec2 sceneSize = m_EditorLayer.getSceneViewSize();
 	ImVec2 gameSize = m_EditorLayer.getGameViewSize();
-	m_SceneFramebuffer.Init(static_cast<unsigned int>(sceneSize.x), static_cast<unsigned int>(sceneSize.y));
-	m_GameFramebuffer.Init(static_cast<unsigned int>(gameSize.x), static_cast<unsigned int>(gameSize.y));
+
+
+	m_SceneTarget.init(static_cast<unsigned int>(sceneSize.x), static_cast<unsigned int>(sceneSize.y));
+	m_GameTarget.init(static_cast<unsigned int>(gameSize.x), static_cast<unsigned int>(gameSize.y));
 }
 
 void EditorApp::onDetach() {
@@ -39,8 +43,12 @@ void EditorApp::onUpdate(float dt) {
 
 	m_EditorLayer.editorCamera.update(dt);
 
-	renderSceneView();
-	renderGameView();
+	if (m_EditorLayer.isSceneVisible()) {
+		renderSceneView();
+	}
+	if (m_EditorLayer.isGameVisible()) {
+		renderGameView();
+	}
 
 	m_ImGuiLayer.Begin();
 	ImGuizmo::BeginFrame();
@@ -86,13 +94,13 @@ void EditorApp::renderSceneView() {
 	float aspect = static_cast<float>(width) / static_cast<float>(height);
 	const EditorCamera& camera = m_EditorLayer.editorCamera;
 
-	m_SceneFramebuffer.Resize(width, height);
-	m_SceneFramebuffer.Bind();
-	Application::getCurrentRenderer()->render(*Application::getCurrentScene(),
-		camera.getViewMatrix(), camera.getProjectionMatrix(aspect));
-	m_SceneFramebuffer.Unbind();
+	m_SceneTarget.resize(width, height);
+	m_SceneTarget.output.Bind();
+	Application::getCurrentRenderer()->render(*Application::getCurrentScene(), m_SceneTarget,
+		camera.getViewMatrix(), camera.getProjectionMatrix(aspect), camera.exposureEV);
+	m_SceneTarget.output.Unbind();
 
-	m_EditorLayer.sceneViewTexture = m_SceneFramebuffer.GetColorAttachment();
+	m_EditorLayer.sceneViewTexture = m_SceneTarget.output.GetColorAttachment();
 }
 
 // game view, rendered through the scene's active camera, skipped if there is none
@@ -108,10 +116,9 @@ void EditorApp::renderGameView() {
 
 	gameCamera->setAspect(static_cast<float>(width) / static_cast<float>(height));
 
-	m_GameFramebuffer.Resize(width, height);
-	m_GameFramebuffer.Bind();
-	Application::getCurrentRenderer()->render(scene);
-	m_GameFramebuffer.Unbind();
+	m_GameTarget.resize(width, height);
+	Application::getCurrentRenderer()->render(scene, m_GameTarget);
+	m_GameTarget.output.Unbind();
 
-	m_EditorLayer.gameViewTexture = m_GameFramebuffer.GetColorAttachment();
+	m_EditorLayer.gameViewTexture = m_GameTarget.output.GetColorAttachment();
 }

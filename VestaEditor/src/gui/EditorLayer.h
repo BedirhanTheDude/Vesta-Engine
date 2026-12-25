@@ -22,6 +22,9 @@ public:
     ImVec2 getSceneViewSize() const { return m_SceneViewSize; }
     ImVec2 getGameViewSize() const { return m_GameViewSize; }
 
+    bool isSceneVisible() const { return m_ShowScene && m_SceneVisible; }
+    bool isGameVisible() const { return m_ShowGame && m_GameVisible; }
+
     EditorCamera editorCamera;
     unsigned int sceneViewTexture = 0;
     unsigned int gameViewTexture = 0;
@@ -49,6 +52,9 @@ private:
     bool m_ShowScene = true;
     bool m_ShowGame = true;
     bool m_ShowFileManager = true;
+
+    bool m_SceneVisible = false;
+    bool m_GameVisible = false;
 
     FileManagerPanel m_FileManager;
     HierarchyPanel m_Hierarchy;

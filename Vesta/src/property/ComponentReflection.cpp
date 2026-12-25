@@ -34,6 +34,7 @@ namespace {
 		out.registerProperty("FOV", PropertyType::Float, &camera->fov);
 		out.registerProperty("Near", PropertyType::Float, &camera->nearPlane);
 		out.registerProperty("Far", PropertyType::Float, &camera->farPlane);
+		out.registerProperty("Exposure", -10.0f, 10.0f, 0.01f, &camera->exposureEV);
 
 		return true;
 	}
@@ -42,16 +43,15 @@ namespace {
 		DirectionalLight* light = resolveComponent<DirectionalLight>(entity);
 		if (!light) return false;
 
-		out.registerProperty("color", PropertyType::Color, &light->color);
+		out.registerProperty("Color", PropertyType::Color3, &light->color);
+		out.registerProperty("Intensity", 0.0f, 1.0f, 0.01f, &light->intensity);
 
-		out.registerProperty("ambientStrength", PropertyType::Float, &light->ambientStrength);
-		out.registerProperty("diffuseStrength", PropertyType::Float, &light->diffuseStrength);
-		out.registerProperty("specularStrength", PropertyType::Float, &light->specularStrength);
+		out.registerProperty("ShadowDistance", PropertyType::Float, &light->shadowDistance);
+		out.registerProperty("ShadowOrthoSize", PropertyType::Float, &light->shadowOrthoSize);
+		out.registerProperty("ShadowNear", PropertyType::Float, &light->shadowNear);
+		out.registerProperty("ShadowFar", PropertyType::Float, &light->shadowFar);
 
-		out.registerProperty("shadowDistance", PropertyType::Float, &light->shadowDistance);
-		out.registerProperty("shadowOrthoSize", PropertyType::Float, &light->shadowOrthoSize);
-		out.registerProperty("shadowNear", PropertyType::Float, &light->shadowNear);
-		out.registerProperty("shadowFar", PropertyType::Float, &light->shadowFar);
+		out.registerProperty("CastShadows", PropertyType::Bool, &light->castShadows);
 
 		return true;
 	}
@@ -60,15 +60,9 @@ namespace {
 		PointLight* light = resolveComponent<PointLight>(entity);
 		if (!light) return false;
 
-		out.registerProperty("Color", PropertyType::Color, &light->color);
-
-		out.registerProperty("Ambient Strength", PropertyType::Float, &light->ambientStrength);
-		out.registerProperty("Diffuse Strength", PropertyType::Float, &light->diffuseStrength);
-		out.registerProperty("Specular Strength", PropertyType::Float, &light->specularStrength);
-
-		out.registerProperty("Constant", PropertyType::Float, &light->constant);
-		out.registerProperty("Linear", PropertyType::Float, &light->linear);
-		out.registerProperty("Quadratic", PropertyType::Float, &light->quadratic);
+		out.registerProperty("Color", PropertyType::Color3, &light->color);
+		out.registerProperty("Intensity", 0.0f, 1.0f, 0.01f, &light->intensity);
+		out.registerProperty("Range", PropertyType::Float, &light->range);
 
 		return true;
 	}
@@ -94,24 +88,30 @@ namespace {
 		MaterialData* data = resolveComponent<MaterialData>(entity);
 		if (!data) return false;
 
+		static const std::vector<const char*> alphaModes = { "opaque", "mask", "blend" };
+
 		for (unsigned int i = 0; i < data->materials.size(); i++) {
 			Material* mat = data->materials[i].get();
 			if (!mat) continue;
 
 			std::string groupName = "Material " + std::to_string(i + 1);
 
-			auto alphaCallback = [mat]() {
-				mat->transparent = mat->alpha < 1.0f;
-			};
+			out.registerProperty("BaseColor", PropertyType::Color4, &mat->baseColor, nullptr, i, groupName);
+			out.registerProperty("Metallic", 0.0f, 1.0f, 0.01f, &mat->metallic, nullptr, i, groupName);
+			out.registerProperty("Roughness", 0.0f, 1.0f, 0.01f, &mat->roughness, nullptr, i, groupName);
+			out.registerProperty("Emissive", PropertyType::Color3, &mat->emissive, nullptr, i, groupName);
+			out.registerProperty("EmissiveStrength", PropertyType::Float, &mat->emissiveStrength, nullptr, i, groupName);
+			out.registerProperty("NormalScale", PropertyType::Float, &mat->normalScale, nullptr, i, groupName);
+			out.registerProperty("OcclusionStrength", PropertyType::Float, &mat->occlusionStrength, nullptr, i, groupName);
+			out.registerProperty("AlphaMode", PropertyType::Enum, &mat->alphaMode, alphaModes, nullptr, i, groupName);
+			out.registerProperty("AlphaCutoff", 0.0f, 1.0f, 0.01f, &mat->alphaCutoff, nullptr, i, groupName);
+			out.registerProperty("DoubleSided", PropertyType::Bool, &mat->doubleSided, nullptr, i, groupName);
 
-			out.registerProperty("Albedo", PropertyType::Color, &mat->albedo, nullptr, i, groupName);
-			out.registerProperty("Emission", PropertyType::Color, &mat->emission, nullptr, i, groupName);
-			out.registerProperty("Shininess", PropertyType::Float, &mat->shininess, nullptr, i, groupName);
-			out.registerProperty("Ambient Ref", PropertyType::Float, &mat->ambientReflectance, nullptr, i, groupName);
-			out.registerProperty("Specular Ref", PropertyType::Float, &mat->specularReflectance, nullptr, i, groupName);
-			out.registerProperty("Alpha", PropertyType::Float, &mat->alpha, alphaCallback, i, groupName);
-
-			out.registerPayload("Texture", PayloadType::Texture, &mat->diffuseTexture, i, groupName);
+			out.registerPayload("BaseColorMap", PayloadType::Texture, &mat->baseColorMap, i, groupName);
+			out.registerPayload("MetallicRougnessMap", PayloadType::Texture, &mat->metallicRoughnessMap, i, groupName);
+			out.registerPayload("NormalMap", PayloadType::Texture, &mat->normalMap, i, groupName);
+			out.registerPayload("OcclusionMap", PayloadType::Texture, &mat->occlusionMap, i, groupName);
+			out.registerPayload("EmissiveMap", PayloadType::Texture, &mat->emissiveMap, i, groupName);
 		}
 
 		return true;

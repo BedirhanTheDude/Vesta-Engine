@@ -16,6 +16,7 @@ public:
     float fov = 70.0f;
     float nearPlane = 0.1f;
     float farPlane = 1000.0f;
+    float exposureEV = 0.0f;
     float moveSpeed = 5.0f;
     float lookSpeed = 0.003f;
 };

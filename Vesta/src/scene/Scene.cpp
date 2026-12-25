@@ -48,9 +48,7 @@ void Scene::createDefaultScene(Scene& scene) {
 	lightEntity.getTransform().setRotation(glm::vec3(-45.0f, -45.0f, 0.0f));
 	auto light = lightEntity.addComponent<DirectionalLightComponent>();
 	light.setColor(glm::vec3(1.0f));
-	light.setAmbientStrength(0.2f);
-	light.setDiffuseStrength(0.8f);
-	light.setSpecularStrength(0.5f);
+	light.setIntensity(1.0f);
 }
 
 Scene::Scene(const std::string& sceneName) : m_SceneName(sceneName) {

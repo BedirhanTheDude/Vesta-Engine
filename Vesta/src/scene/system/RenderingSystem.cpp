@@ -68,12 +68,8 @@ namespace RenderingSystem {
 			Transform& transform = *transforms.get(entity);
 			pointLightData.position = TransformSystem::getWorldPosition(transform, mutableScene);
 			pointLightData.color = pointLight.color;
-			pointLightData.ambientIntensity = pointLight.ambientStrength;
-			pointLightData.diffuseIntensity = pointLight.diffuseStrength;
-			pointLightData.specularIntensity = pointLight.specularStrength;
-			pointLightData.constant = pointLight.constant;
-			pointLightData.linear = pointLight.linear;
-			pointLightData.quadratic = pointLight.quadratic;
+			pointLightData.intensity = pointLight.intensity;
+			pointLightData.range = pointLight.range;
 
 			renderView.pointLightData.push_back(std::move(pointLightData));
 		}
@@ -91,9 +87,8 @@ namespace RenderingSystem {
 
 			renderView.dirLightData.direction = getLightDirection(dirLightTransform);
 			renderView.dirLightData.color = dirLight->color;
-			renderView.dirLightData.ambientStrength = dirLight->ambientStrength;
-			renderView.dirLightData.diffuseStrength = dirLight->diffuseStrength;
-			renderView.dirLightData.specularStrength = dirLight->specularStrength;
+			renderView.dirLightData.intensity = dirLight->intensity;
+			renderView.dirLightData.castShadows = dirLight->castShadows;
 			renderView.dirLightData.hasDirLight = true;
 
 			renderView.shadowData.frustum = buildShadowFrustum(*dirLight);
@@ -108,32 +103,21 @@ namespace RenderingSystem {
 		return &renderView;
 	}
 
-	glm::mat4 getActiveCameraView(const Scene& scene) {
-		glm::mat4 view(1.0f);
-
+	bool getActiveCameraData(const Scene& scene, CameraData& data) {
 		auto* registry = scene.getComponentPoolRegistry();
 
 		ECS::EntityHandle cameraEntity = scene.getActiveCameraEntity().getHandle();
-		Transform* cameraTransform = registry->getTransforms().get(cameraEntity);
-
-		if (cameraTransform)
-			view = CameraSystem::getViewMatrix(*cameraTransform);
-
-		return view;
-	}
-
-	glm::mat4 getActiveCameraProj(const Scene& scene) {
-		glm::mat4 proj(1.0f);
-
-		auto* registry = scene.getComponentPoolRegistry();
-
-		ECS::EntityHandle cameraEntity = scene.getActiveCameraEntity().getHandle();
+		Transform* transform = registry->getTransforms().get(cameraEntity);
 		Camera* camera = registry->getCameras().get(cameraEntity);
 
-		if (camera)
-			proj = CameraSystem::getProjectionMatrix(*camera);
+		if (transform && camera) {
+			data.view = std::move(CameraSystem::getViewMatrix(*transform));
+			data.proj = std::move(CameraSystem::getProjectionMatrix(*camera));
+			data.exposureEV = camera->exposureEV;
+			return true;
+		}
 
-		return proj;
+		return false;
 	}
 
 	glm::vec3 getLightDirection(const Transform& transform) {

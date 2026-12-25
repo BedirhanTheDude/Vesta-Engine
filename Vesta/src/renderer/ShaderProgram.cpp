@@ -83,6 +83,14 @@ void ShaderProgram::setVec3(std::string_view uniformName, const glm::vec3& value
 	glUniform3fv(getUniformLocation(uniformName), 1, glm::value_ptr(value));
 }
 
+void ShaderProgram::setVec4(std::string_view uniformName, const glm::vec4& value) const {
+	glUniform4fv(getUniformLocation(uniformName), 1, glm::value_ptr(value));
+}
+
+void ShaderProgram::setMat3(std::string_view uniformName, const glm::mat3& value) const {
+	glUniformMatrix3fv(getUniformLocation(uniformName), 1, GL_FALSE, glm::value_ptr(value));
+}
+
 void ShaderProgram::setMat4(std::string_view uniformName, const glm::mat4& value) const {
 	glUniformMatrix4fv(getUniformLocation(uniformName), 1, GL_FALSE, glm::value_ptr(value));
 }

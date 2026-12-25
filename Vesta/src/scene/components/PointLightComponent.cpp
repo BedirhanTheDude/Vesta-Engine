@@ -11,18 +11,12 @@
 
 REGISTER(PointLightComponent);
 
-void PointLightComponent::init(float ambient, float diffuse, float specular,
-    float constant, float linear, float quadratic) {
+void PointLightComponent::init(float intensity, float range) {
     PointLight* light = resolveComponent<PointLight>(entity);
     if (!light) return;
 
-    light->ambientStrength = ambient;
-    light->diffuseStrength = diffuse;
-    light->specularStrength = specular;
-
-    light->constant = constant;
-    light->linear = linear;
-    light->quadratic = quadratic;
+    light->intensity = intensity;
+    light->range = range;
 }
 
 glm::vec3 PointLightComponent::getColor() const {
@@ -34,58 +28,22 @@ void PointLightComponent::setColor(const glm::vec3& color) {
     if (PointLight* light = resolveComponent<PointLight>(entity)) light->color = color;
 }
 
-float PointLightComponent::getAmbientStrength() const {
+float PointLightComponent::getIntensity() const {
     PointLight* light = resolveComponent<PointLight>(entity);
-    return light ? light->ambientStrength : 0.1f;
+    return light ? light->intensity : 1.0f;
 }
 
-void PointLightComponent::setAmbientStrength(float ambient) {
-    if (PointLight* light = resolveComponent<PointLight>(entity)) light->ambientStrength = ambient;
+void PointLightComponent::setIntensity(float intensity) {
+    if (PointLight* light = resolveComponent<PointLight>(entity)) light->intensity = intensity;
 }
 
-float PointLightComponent::getDiffuseStrength() const {
+float PointLightComponent::getRange() const {
     PointLight* light = resolveComponent<PointLight>(entity);
-    return light ? light->diffuseStrength : 1.0f;
+    return light ? light->range : 10.0f;
 }
 
-void PointLightComponent::setDiffuseStrength(float diffuse) {
-    if (PointLight* light = resolveComponent<PointLight>(entity)) light->diffuseStrength = diffuse;
-}
-
-float PointLightComponent::getSpecularStrength() const {
-    PointLight* light = resolveComponent<PointLight>(entity);
-    return light ? light->specularStrength : 0.8f;
-}
-
-void PointLightComponent::setSpecularStrength(float specular) {
-    if (PointLight* light = resolveComponent<PointLight>(entity)) light->specularStrength = specular;
-}
-
-float PointLightComponent::getConstant() const {
-    PointLight* light = resolveComponent<PointLight>(entity);
-    return light ? light->constant : 1.0f;
-}
-
-void PointLightComponent::setConstant(float constant) {
-    if (PointLight* light = resolveComponent<PointLight>(entity)) light->constant = constant;
-}
-
-float PointLightComponent::getLinear() const {
-    PointLight* light = resolveComponent<PointLight>(entity);
-    return light ? light->linear : 0.09f;
-}
-
-void PointLightComponent::setLinear(float linear) {
-    if (PointLight* light = resolveComponent<PointLight>(entity)) light->linear = linear;
-}
-
-float PointLightComponent::getQuadratic() const {
-    PointLight* light = resolveComponent<PointLight>(entity);
-    return light ? light->quadratic : 0.032f;
-}
-
-void PointLightComponent::setQuadratic(float quadratic) {
-    if (PointLight* light = resolveComponent<PointLight>(entity)) light->quadratic = quadratic;
+void PointLightComponent::setRange(float range) {
+    if (PointLight* light = resolveComponent<PointLight>(entity)) light->range = range;
 }
 
 void PointLightComponent::serialize(Archive& arch) const {

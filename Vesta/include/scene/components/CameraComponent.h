@@ -25,6 +25,9 @@ public:
 	float getFarPlane() const;
 	void setFarPlane(float farPlane);
 
+	float getExposureEV() const;
+	void setExposureEV(float exposureEV);
+
 	glm::mat4 getViewMatrix() const;
 	glm::mat4 getProjectionMatrix() const;
 

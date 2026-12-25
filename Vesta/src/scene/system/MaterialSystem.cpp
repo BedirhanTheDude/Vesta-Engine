@@ -9,6 +9,50 @@
 #include <renderer/Mesh.h>
 #include <renderer/LoadedModel.h>
 
+static void serializeBinding(Archive& materialArch, const std::string& key, const Texture::TextureBinding& binding) {
+    Archive textureArch;
+
+    if (binding.texture) {
+        textureArch.set("texture", binding.texture->getName());
+    }
+
+    textureArch.set("uvChannel", binding.uvChannel);
+    textureArch.set("offset", binding.offset);
+    textureArch.set("scale", binding.scale);
+    textureArch.set("rotation", binding.rotation);
+
+    materialArch.set(key, std::move(textureArch));
+}
+
+static void deserializeBinding(const Archive& materialArch, const std::string& key,
+    Texture::TextureBinding& binding, Texture::ColorSpace colorSpace) {
+
+    if (!materialArch.has(key)) {
+        return;
+    }
+
+    std::string textureName;
+    if (!materialArch.get(key, textureName)) {
+        Archive textureArch = materialArch.get(key);
+
+        textureArch.get("texture", textureName);
+        textureArch.get("uvChannel", binding.uvChannel);
+        textureArch.get("offset", binding.offset);
+        textureArch.get("scale", binding.scale);
+        textureArch.get("rotation", binding.rotation);
+    }
+
+    if (textureName.empty())
+        return;
+
+    if (textureName.rfind("#*") != std::string::npos) {
+        binding.texture = AssetManager::getEmbeddedTexture(textureName, colorSpace);
+    }
+    else {
+        binding.texture = AssetManager::getTexture(textureName, colorSpace);
+    }
+}
+
 namespace MaterialSystem {
 
     Material* getMaterial(const MaterialData& data, int index) {
@@ -31,7 +75,7 @@ namespace MaterialSystem {
     }
 
     void addDefaultMaterial(MaterialData& data) {
-        auto shader = AssetManager::getShader("lit");
+        auto shader = AssetManager::getShader("pbr");
         data.materials.push_back(std::make_shared<Material>(shader));
     }
 
@@ -43,16 +87,22 @@ namespace MaterialSystem {
             if (mat->shader)
                 mj.set("shader", mat->shader->getName());
 
-            mj.set("albedo", mat->albedo);
-            mj.set("emission", mat->emission);
-            mj.set("shininess", mat->shininess);
-            mj.set("ambientReflectance", mat->ambientReflectance);
-            mj.set("specularReflectance", mat->specularReflectance);
-            mj.set("alpha", mat->alpha);
-            mj.set("transparent", mat->transparent);
+            mj.set("baseColor", mat->baseColor);
+            mj.set("metallic", mat->metallic);
+            mj.set("roughness", mat->roughness);
+            mj.set("emissive", mat->emissive);
+            mj.set("emissiveStrength", mat->emissiveStrength);
+            mj.set("normalScale", mat->normalScale);
+            mj.set("occlusionStrength", mat->occlusionStrength);
+            mj.set("alphaMode", static_cast<int>(mat->alphaMode));
+            mj.set("alphaCutoff", mat->alphaCutoff);
+            mj.set("doubleSided", mat->doubleSided);
 
-            if (mat->diffuseTexture)
-                mj.set("diffuseTexture", mat->diffuseTexture->getName());
+            serializeBinding(mj, "baseColorMap", mat->baseColorMap);
+            serializeBinding(mj, "metallicRoughnessMap", mat->metallicRoughnessMap);
+            serializeBinding(mj, "normalMap", mat->normalMap);
+            serializeBinding(mj, "occlusionMap", mat->occlusionMap);
+            serializeBinding(mj, "emissiveMap", mat->emissiveMap);
 
             arch.append("materials", std::move(mj));
         }
@@ -63,29 +113,36 @@ namespace MaterialSystem {
 
         size_t count = arch.size("materials");
         if (count > 0) {
+            data.materials.reserve(count);
             for (size_t i = 0; i < count; i++) {
                 Archive mj = arch.at("materials", i);
 
                 std::string shaderName;
-                if (!mj.get("shader", shaderName)) shaderName = "lit";
+                if (!mj.get("shader", shaderName)) shaderName = "pbr";
                 auto shader = AssetManager::getShader(shaderName);
 
-                glm::vec3 albedo(0.5f);
-                glm::vec3 emission(0.0f);
-                mj.get("albedo", albedo);
-                mj.get("emission", emission);
+                int alphaMode = 0;
 
-                auto mat = std::make_shared<Material>(shader, albedo);
-                mat->emission = emission;
-                if (!mj.get("shininess", mat->shininess)) mat->shininess = 32.0f;
-                if (!mj.get("ambientReflectance", mat->ambientReflectance)) mat->ambientReflectance = 0.5f;
-                if (!mj.get("specularReflectance", mat->specularReflectance)) mat->specularReflectance = 0.5f;
-                if (!mj.get("alpha", mat->alpha)) mat->alpha = 1.0f;
-                if (!mj.get("transparent", mat->transparent)) mat->transparent = false;
+                auto mat = std::make_shared<Material>(shader);
+                mj.get("baseColor", mat->baseColor);
+                mj.get("metallic", mat->metallic);
+                mj.get("roughness", mat->roughness);
+                mj.get("emissive", mat->emissive);
+                mj.get("emissiveStrength", mat->emissiveStrength);
+                mj.get("normalScale", mat->normalScale);
+                mj.get("occlusionStrength", mat->occlusionStrength);
+                if (mj.get("alphaMode", alphaMode) && alphaMode >= 0 && alphaMode < 3)
+                    mat->alphaMode = static_cast<Material::AlphaMode>(alphaMode);
+                mj.get("alphaCutoff", mat->alphaCutoff);
+                mj.get("doubleSided", mat->doubleSided);
 
-                std::string texName;
-                if (mj.get("diffuseTexture", texName) && !texName.empty())
-                    mat->diffuseTexture = AssetManager::getTexture(texName);
+                using ColorSpace = Texture::ColorSpace;
+
+                deserializeBinding(mj, "baseColorMap", mat->baseColorMap, ColorSpace::SRGB);
+                deserializeBinding(mj, "metallicRoughnessMap", mat->metallicRoughnessMap, ColorSpace::Linear);
+                deserializeBinding(mj, "normalMap", mat->normalMap, ColorSpace::Linear);
+                deserializeBinding(mj, "occlusionMap", mat->occlusionMap, ColorSpace::Linear);
+                deserializeBinding(mj, "emissiveMap", mat->emissiveMap, ColorSpace::SRGB);
 
                 data.materials.push_back(mat);
             }

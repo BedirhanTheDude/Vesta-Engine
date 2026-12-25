@@ -5,7 +5,7 @@ public:
     ViewportFramebuffer() = default;
     ~ViewportFramebuffer();
 
-    void Init(unsigned int width, unsigned int height);
+    void Init(unsigned int width, unsigned int height, bool hdr = false);
     void Resize(unsigned int width, unsigned int height);
 
     void Bind() const;
@@ -25,4 +25,6 @@ private:
 
     unsigned int m_Width = 0;
     unsigned int m_Height = 0;
+
+    bool m_HDR = false;
 };

@@ -27,6 +27,8 @@ public:
 	void setInt(std::string_view uniformName, int value) const;
 	void setFloat(std::string_view uniformName, float value) const;
 	void setVec3(std::string_view uniformName, const glm::vec3& value) const;
+	void setVec4(std::string_view uniformName, const glm::vec4& value) const;
+	void setMat3(std::string_view uniformName, const glm::mat3& value) const;
 	void setMat4(std::string_view uniformName, const glm::mat4& value) const;
 
 	template<typename T>

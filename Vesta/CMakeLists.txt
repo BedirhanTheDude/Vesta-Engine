@@ -45,7 +45,6 @@ set(RENDERER_SRC
     src/renderer/Colourpickingrenderer.cpp
     src/renderer/Material.cpp
     src/renderer/Mesh.cpp
-    src/renderer/ObjLoader.cpp
     src/renderer/ModelLoader.cpp
     src/renderer/PrimitiveFactory.cpp
     src/renderer/Renderer.cpp

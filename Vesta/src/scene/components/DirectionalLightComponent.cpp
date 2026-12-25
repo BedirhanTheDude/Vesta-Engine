@@ -14,14 +14,12 @@
 
 REGISTER(DirectionalLightComponent);
 
-void DirectionalLightComponent::init(float ambient, float diffuse, float specular,
-    float shadowDistance, float shadowOrthoSize, float shadowNear, float shadowFar) {
+void DirectionalLightComponent::init(float intensity, float shadowDistance, float shadowOrthoSize,
+    float shadowNear, float shadowFar) {
     DirectionalLight* light = resolveComponent<DirectionalLight>(entity);
     if (!light) return;
 
-    light->ambientStrength = ambient;
-    light->diffuseStrength = diffuse;
-    light->specularStrength = specular;
+    light->intensity = intensity;
 
     light->shadowDistance = shadowDistance;
     light->shadowOrthoSize = shadowOrthoSize;
@@ -38,31 +36,13 @@ void DirectionalLightComponent::setColor(const glm::vec3& color) {
     if (DirectionalLight* light = resolveComponent<DirectionalLight>(entity)) light->color = color;
 }
 
-float DirectionalLightComponent::getAmbientStrength() const {
+float DirectionalLightComponent::getIntensity() const {
     DirectionalLight* light = resolveComponent<DirectionalLight>(entity);
-    return light ? light->ambientStrength : 0.2f;
+    return light ? light->intensity : 1.0f;
 }
 
-void DirectionalLightComponent::setAmbientStrength(float ambient) {
-    if (DirectionalLight* light = resolveComponent<DirectionalLight>(entity)) light->ambientStrength = ambient;
-}
-
-float DirectionalLightComponent::getDiffuseStrength() const {
-    DirectionalLight* light = resolveComponent<DirectionalLight>(entity);
-    return light ? light->diffuseStrength : 1.0f;
-}
-
-void DirectionalLightComponent::setDiffuseStrength(float diffuse) {
-    if (DirectionalLight* light = resolveComponent<DirectionalLight>(entity)) light->diffuseStrength = diffuse;
-}
-
-float DirectionalLightComponent::getSpecularStrength() const {
-    DirectionalLight* light = resolveComponent<DirectionalLight>(entity);
-    return light ? light->specularStrength : 0.5f;
-}
-
-void DirectionalLightComponent::setSpecularStrength(float specular) {
-    if (DirectionalLight* light = resolveComponent<DirectionalLight>(entity)) light->specularStrength = specular;
+void DirectionalLightComponent::setIntensity(float intensity) {
+    if (DirectionalLight* light = resolveComponent<DirectionalLight>(entity)) light->intensity = intensity;
 }
 
 float DirectionalLightComponent::getShadowDistance() const {
@@ -99,6 +79,15 @@ float DirectionalLightComponent::getShadowFar() const {
 
 void DirectionalLightComponent::setShadowFar(float shadowFar) {
     if (DirectionalLight* light = resolveComponent<DirectionalLight>(entity)) light->shadowFar = shadowFar;
+}
+
+bool DirectionalLightComponent::getCastShadows() const {
+    DirectionalLight* light = resolveComponent<DirectionalLight>(entity);
+    return light ? light->castShadows : true;
+}
+
+void DirectionalLightComponent::setCastShadows(bool castShadows) {
+    if (DirectionalLight* light = resolveComponent<DirectionalLight>(entity)) light->castShadows = castShadows;
 }
 
 void DirectionalLightComponent::serialize(Archive& arch) const {
